@@ -22,9 +22,7 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    "aiofiles>=25.1.0",
-    "beautifulsoup4>=4.15.0",
-    "curl-cffi>=0.15.0",
+    "beamng-mod-api-wrapper @ git+https://github.com/Neon727/BeamNG-Mod-Index-API.git@main#subdirectory=sdk",
 ]
 
 [project.urls]

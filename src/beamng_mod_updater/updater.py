@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import zipfile
 from pathlib import Path
 from typing import Any
 
-import aiofiles
-from curl_cffi.requests.exceptions import HTTPError
-
-from .beamng import BeamNG
+from beamng_api import AsyncBeamNGClient, BeamNGError
 
 
 async def get_mod_info(mod_path: Path) -> dict[str, Any] | None:
@@ -32,17 +30,16 @@ async def _copy_file(mod_path: Path, output_folder: Path) -> None:
     """Copy a mod into the output folder unchanged (fallback path)."""
     destination = output_folder / mod_path.name
     try:
-        async with aiofiles.open(mod_path, "rb") as source:
-            content = await source.read()
-        async with aiofiles.open(destination, "wb") as target:
-            await target.write(content)
+        await asyncio.to_thread(shutil.copy2, mod_path, destination)
     except OSError as exc:
         print(f"Error copying {mod_path.name}: {exc}")
     else:
         print(f"Copied {mod_path.name} unchanged")
 
 
-async def _process_mod(beamng: BeamNG, mod_path: Path, output_folder: Path) -> None:
+async def _process_mod(
+    client: AsyncBeamNGClient, mod_path: Path, output_folder: Path
+) -> None:
     mod_info = await get_mod_info(mod_path)
     resource_id = mod_info.get("resource_id") if mod_info else None
 
@@ -53,15 +50,13 @@ async def _process_mod(beamng: BeamNG, mod_path: Path, output_folder: Path) -> N
 
     print(f"Updating {mod_path.name} (resource {resource_id})...")
     try:
-        download = await beamng.resources.get(resource_id).download()
-        async with aiofiles.open(output_folder / download.filename, "wb") as target:
-            async for chunk in download.content:
-                await target.write(chunk)
-    except HTTPError as exc:
+        # The SDK obtains the latest API details and streams the archive to disk.
+        downloaded_path = await client.download_mod(resource_id, save_directory=str(output_folder))
+    except (BeamNGError, OSError) as exc:
         print(f"Failed to update {mod_path.name}: {exc}. Keeping the existing file")
         await _copy_file(mod_path, output_folder)
     else:
-        print(f"Saved latest {mod_path.name} as {download.filename}")
+        print(f"Saved latest {mod_path.name} as {Path(downloaded_path).name}")
 
 
 async def update_mods(mods_folder: Path, output_folder: Path) -> None:
@@ -69,6 +64,6 @@ async def update_mods(mods_folder: Path, output_folder: Path) -> None:
     await asyncio.to_thread(output_folder.mkdir, parents=True, exist_ok=True)
     mod_paths = await asyncio.to_thread(lambda: sorted(mods_folder.glob("*.zip")))
 
-    async with BeamNG() as beamng:
+    async with AsyncBeamNGClient() as client:
         for mod_path in mod_paths:
-            await _process_mod(beamng, mod_path, output_folder)
+            await _process_mod(client, mod_path, output_folder)

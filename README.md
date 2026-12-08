@@ -1,12 +1,15 @@
 # beamng-mod-updater
 
 Bulk-update your locally stored [BeamNG.drive](https://www.beamng.com/) mods to
-their latest versions straight from the official repository.
+ their latest versions using the community-built [BeamNG Mod Index API](https://beamng-api.neondoesstuff.com)
+and its Python SDK.
 
 Point the tool at a folder full of mod `.zip` files. For each mod it reads the
-embedded `info.json`, finds the matching resource on beamng.com, downloads the
-newest build, and writes it to an output folder. Mods that have no repository
-entry (or that fail to download) are copied over unchanged, so nothing is lost.
+embedded `info.json`, finds the matching resource by ID through the API, and
+uses the SDK to download the newest build into an output folder. Mods that have
+no API entry (or that fail to download) are copied over unchanged, so nothing
+is lost. This project no longer scrapes the BeamNG website or implements its
+own HTTP/download client.
 
 ## Requirements
 
@@ -41,7 +44,7 @@ You can also run it as a module: `python -m beamng_mod_updater -m ./mods -o ./up
 
 > [!TIP]
 > On Windows the BeamNG mods folder is usually
-> `%LOCALAPPDATA%\BeamNG.drive\<version>\mods`. Always update into a separate
+> `%LOCALAPPDATA%\\BeamNG.drive\\<version>\\mods`. Always update into a separate
 > output folder first and verify the results before replacing your originals.
 
 ## Development
@@ -61,13 +64,12 @@ uv run pytest
 
 ## How it works
 
-- `beamng_mod_updater.beamng` — a small async client that impersonates a real
-  browser via [`curl_cffi`](https://github.com/lexiforest/curl_cffi), scrapes a
-  resource page with BeautifulSoup to resolve the current download URL, and
-  streams the file back.
-- `beamng_mod_updater.updater` — orchestrates reading the local mods, fetching
-  each update over `asyncio`, and writing results with `aiofiles`.
+- `beamng_mod_updater.updater` reads the local mod metadata and calls
+  `AsyncBeamNGClient.download_mod()` from the BeamNG Mod Index SDK. Existing
+  archives are copied unchanged if an ID is missing or a download fails.
 - `beamng_mod_updater.cli` — the `argparse`-based command-line entry point.
+- The SDK package is installed directly from the `sdk` subdirectory of the
+  [BeamNG-Mod-Index-API repository](https://github.com/Neon727/BeamNG-Mod-Index-API).
 
 ## License
 
